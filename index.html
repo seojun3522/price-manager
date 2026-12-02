@@ -4241,7 +4241,7 @@ function exportCurrentTableExcel(){
 }
 
 // Usage is a manual SKU preference; imports and channel links remain intact.
-var skuUsageFilter='all';
+var skuUsageFilter='active';
 var skuUsageSavePending=false;
 var skuUsageSelection=new Set();
 function skuUsageTab(){return ['integrated','unmatched','matched','sku'].includes(activeTab);}
@@ -4307,7 +4307,7 @@ async function setSkuUnusedMany(keys,unused,bulk=false){
 }
 function setSkuUsageFilter(value){
     if(!['all','active','unused'].includes(value))return;
-    skuUsageFilter=value;
+    skuUsageFilter=value==='all'?'active':value;
     for(const type of ['integrated','unmatched','matched','sku'])currentPage[type]=1;
     renderFilters();renderAll();
 }
@@ -4315,15 +4315,16 @@ const renderFiltersBeforeUsage=renderFilters;
 renderFilters=function(){
     renderFiltersBeforeUsage();
     if(!['integrated','unmatched','matched','sku'].includes(activeTab))return;
-    byId('issueFilters').insertAdjacentHTML('beforeend',`<label class="sku-usage-filter">SKU 사용 상태 <select aria-label="SKU 사용 상태" onchange="setSkuUsageFilter(this.value)">${[['all','전체'],['active','사용 중'],['unused','미사용']].map(([value,label])=>`<option value="${value}" ${skuUsageFilter===value?'selected':''}>${label}</option>`).join('')}</select></label>`);
+    byId('issueFilters').insertAdjacentHTML('beforeend',`<label class="sku-usage-filter">SKU 사용 상태 <select aria-label="SKU 사용 상태" onchange="setSkuUsageFilter(this.value)">${[['active','사용 중 (기본 목록)'],['unused','미사용']].map(([value,label])=>`<option value="${value}" ${skuUsageFilter===value?'selected':''}>${label}</option>`).join('')}</select></label>`);
 };
 const filterRowsBeforeUsage=filterRows;
 filterRows=function(type,rows){
     const result=filterRowsBeforeUsage(type,rows);
-    if(skuUsageFilter==='all'||!['integrated','unmatched','matched','sku'].includes(type))return result;
+    if(!['integrated','unmatched','matched','sku'].includes(type))return result;
     return result.filter(row=>{
         const item=type==='sku'?row:row.skuItem;
-        return !!item&&(skuUsageFilter==='unused'?isUnusedSku(item):!isUnusedSku(item));
+        // SKU-less listings still belong in review; only the unused view excludes them.
+        return skuUsageFilter==='unused'?isUnusedSku(item):!isUnusedSku(item);
     });
 };
 
