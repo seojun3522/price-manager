@@ -2205,13 +2205,14 @@ function renderPagedTable({ type, rows, tbodyId, countId, colSpan, emptyMessage,
 
     const start = (currentPage[type] - 1) * PAGE_SIZE;
     const pageRows = filtered.slice(start, start + PAGE_SIZE);
-    const noRowsMessage = searchTerm ? '검색 결과가 없습니다.' : emptyMessage;
+    const usageFiltered = skuUsageFilter && skuUsageFilter !== 'all' && ['integrated','matched','unmatched','sku'].includes(type);
+    const noRowsMessage = searchTerm ? '검색 결과가 없습니다.' : usageFiltered ? '현재 조건에 해당하는 SKU가 없습니다.' : emptyMessage;
 
     tbody.innerHTML = pageRows.length
         ? pageRows.map(rowHtml).join('')
         : '<tr><td colspan="' + colSpan + '" class="p-8 text-center text-gray-400">' + esc(noRowsMessage) + '</td></tr>';
 
-    const isFiltered = searchTerm || (type === 'coupang' && coupangView !== 'all') || (['integrated','matched','unmatched'].includes(type) && quickMatchFilters.size);
+    const isFiltered = usageFiltered || searchTerm || (type === 'coupang' && coupangView !== 'all') || (['integrated','matched','unmatched'].includes(type) && quickMatchFilters.size);
     const countText = isFiltered
         ? '표시 ' + filtered.length.toLocaleString() + '개 / 전체 ' + rows.length.toLocaleString() + '개'
         : '총 ' + rows.length.toLocaleString() + '개';
@@ -4231,7 +4232,7 @@ function exportCurrentTableExcel(){
 }
 
 // Usage is a manual SKU preference; imports and channel links remain intact.
-let skuUsageFilter='all';
+var skuUsageFilter='all';
 var skuUsageSavePending=false;
 function isUnusedSku(item){
     return !!item&&reviewPreferences[manualSourceKey('sku',item)]?.unused===true;
