@@ -2667,7 +2667,7 @@ searchableText=function(type,row){return legacySearchable(type==='unmatched'&&!r
 const legacySortValue=sortValue;
 sortValue=function(type,row,key){return legacySortValue(type==='unmatched'&&!row.orphan?'integrated':type,row,key);};
 const legacySummary=updateSummary;
-updateSummary=function(){legacySummary();if(!byId('metricTotal'))return;const count=integratedSummaryData.filter(g=>issuesFor(g).length).length+orphanRows().length;byId('metricTotal').textContent=rawSkuData.length.toLocaleString();byId('metricConnected').textContent=integratedSummaryData.filter(g=>g.hasStore&&g.hasCoupang).length.toLocaleString();byId('metricReview').textContent=count.toLocaleString();byId('reviewCount').textContent=count.toLocaleString();byId('metricChannels').textContent=(rawStoreData.length+rawCoupangData.length).toLocaleString();byId('metricChannelNote').textContent='네이버 '+rawStoreData.length.toLocaleString()+' · 쿠팡 '+rawCoupangData.length.toLocaleString();};
+updateSummary=function(){legacySummary();if(!byId('metricTotal'))return;const count=integratedSummaryData.filter(g=>!isUnusedSku(g.skuItem)&&issuesFor(g).length).length+orphanRows().length;byId('metricTotal').textContent=rawSkuData.filter(item=>!isUnusedSku(item)).length.toLocaleString();byId('metricConnected').textContent=integratedSummaryData.filter(g=>g.hasStore&&g.hasCoupang).length.toLocaleString();byId('metricReview').textContent=count.toLocaleString();byId('reviewCount').textContent=count.toLocaleString();byId('metricChannels').textContent=(rawStoreData.length+rawCoupangData.length).toLocaleString();byId('metricChannelNote').textContent='네이버 '+rawStoreData.length.toLocaleString()+' · 쿠팡 '+rawCoupangData.length.toLocaleString();};
 function openDetail(key){detailKey=key;fillDetail();byId('detailDialog').showModal();}
 function fillDetail(){const group=groupByKey(detailKey);if(!group)return;const p=reviewPreferences[group.key]||{};byId('detailTitle').textContent=group.skuName||group.skuCode;const old=document.createElement('tbody');old.innerHTML=integratedDetailRowHtml(group);byId('detailBody').innerHTML=`<div class="product-code">SKU ${esc(group.skuCode)} · 매입원가 ${won(group.cost)}</div>${costHistoryHtml(group.skuItem)}<div class="detail-actions"><button class="ui-btn primary" onclick="openManual(detailKey)">상품 연결 수정</button>${issuesFor(group).some(i=>i.type==='name')?'<button class="ui-btn" onclick="confirmNameMatch()">상품명 연결 확인 완료</button>':''}</div>${old.querySelector('td').innerHTML}<div class="review-settings" style="margin-top:22px">${!group.hasStore?`<label><input type="checkbox" ${p.noStore?'checked':''} onchange="setNotSold('noStore',this.checked)"> 네이버에서 판매하지 않음</label>`:''}${!group.hasCoupang?`<label><input type="checkbox" ${p.noCoupang?'checked':''} onchange="setNotSold('noCoupang',this.checked)"> 쿠팡에서 판매하지 않음</label>`:''}<p>판매하지 않는 채널은 연결 누락 점검에서 제외됩니다.</p></div>`;}
 async function persistReview(){updateSummary();renderAll();try{await saveLocalData();}catch(error){updateLocalSaveBadge('로컬 저장 실패','error');toast('설정은 현재 화면에 적용했지만 저장하지 못했습니다.');}}
@@ -4293,7 +4293,7 @@ async function setSkuUnusedMany(keys,unused,bulk=false){
     const previous=new Map(changed.map(key=>[key,reviewPreferences[key]]));
     skuUsageSavePending=true;manualSavePending=true;
     for(const key of changed)reviewPreferences[key]={...previous.get(key),unused};
-    renderAll();
+    updateSummary();renderAll();
     try{
         await saveLocalData();
         if(bulk)for(const key of valid)skuUsageSelection.delete(key);
@@ -4302,7 +4302,7 @@ async function setSkuUnusedMany(keys,unused,bulk=false){
         for(const [key,value] of previous){if(value===undefined)delete reviewPreferences[key];else reviewPreferences[key]=value;}
         toast('사용 상태 저장 실패 · 이전 상태로 복구했습니다. '+cloudError(error));
     }finally{
-        skuUsageSavePending=false;manualSavePending=false;renderAll();
+        skuUsageSavePending=false;manualSavePending=false;updateSummary();renderAll();
     }
 }
 function setSkuUsageFilter(value){
