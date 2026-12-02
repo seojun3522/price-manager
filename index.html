@@ -195,6 +195,15 @@
 .sku-usage-filter{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:#425b68;white-space:nowrap}
 .sku-usage-filter select{padding:6px 28px 6px 9px;border:1px solid #b8c9d1;border-radius:6px;background:#fff;color:#183e50;font:inherit;min-height:34px}
 .sku-usage-filter select:focus-visible,.sku-usage-control button:focus-visible{outline:2px solid #176b59;outline-offset:3px}
+.sku-usage-select{display:inline-flex;align-items:center;gap:7px;cursor:pointer;min-height:28px}
+.sku-usage-select input{width:16px;height:16px;accent-color:var(--brand);cursor:pointer}
+.sku-usage-bulk{position:sticky;top:0;z-index:9;display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:12px 16px;margin-bottom:12px;border:1px solid #c7d6d0;border-radius:8px;background:#f5faf7;color:#183e50}
+.sku-usage-bulk[hidden]{display:none}
+.sku-usage-bulk strong{font-size:13px;min-width:70px;font-variant-numeric:tabular-nums}
+.sku-usage-bulk .ui-btn{font-size:12px;padding:7px 10px;min-height:34px}
+.sku-usage-bulk-actions{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+.sku-usage-bulk button:disabled{opacity:.5;cursor:default}
+@media(max-width:760px){.sku-usage-bulk{position:static;padding:10px}.sku-usage-bulk-actions{margin-left:0;width:100%}}
 
 </style>
 <script>/*!
@@ -4234,27 +4243,63 @@ function exportCurrentTableExcel(){
 // Usage is a manual SKU preference; imports and channel links remain intact.
 var skuUsageFilter='all';
 var skuUsageSavePending=false;
+var skuUsageSelection=new Set();
+function skuUsageTab(){return ['integrated','unmatched','matched','sku'].includes(activeTab);}
+function skuUsageListedKeys(pageOnly=false){
+    if(!skuUsageTab())return [];
+    let rows=sortRows(activeTab,filterRows(activeTab,getTabRows(activeTab)));
+    if(pageOnly){const start=((currentPage[activeTab]||1)-1)*PAGE_SIZE;rows=rows.slice(start,start+PAGE_SIZE);}
+    return [...new Set(rows.map(row=>activeTab==='sku'?row:row.skuItem).filter(Boolean).map(item=>manualSourceKey('sku',item)))];
+}
+function toggleSkuUsageSelection(key,checked){
+    if(skuUsageSavePending)return;
+    if(checked)skuUsageSelection.add(key);else skuUsageSelection.delete(key);
+    syncSkuUsageSelection();
+}
+function selectSkuUsageRows(scope){
+    if(skuUsageSavePending)return;
+    if(scope==='clear')skuUsageSelection.clear();
+    else for(const key of skuUsageListedKeys(scope==='page'))skuUsageSelection.add(key);
+    syncSkuUsageSelection();
+}
+function syncSkuUsageSelection(){
+    const bar=byId('skuUsageBulkBar');if(!bar)return;
+    bar.hidden=!skuUsageTab();
+    byId('skuUsageSelectionCount').textContent=skuUsageSelection.size.toLocaleString()+'개 선택';
+    for(const input of document.querySelectorAll('input[data-usage-key]')){
+        input.checked=skuUsageSelection.has(decodeURIComponent(input.dataset.usageKey));input.disabled=skuUsageSavePending;
+    }
+    for(const button of bar.querySelectorAll('button'))button.disabled=skuUsageSavePending||(button.dataset.needsSelection==='true'&&!skuUsageSelection.size);
+}
 function isUnusedSku(item){
     return !!item&&reviewPreferences[manualSourceKey('sku',item)]?.unused===true;
 }
 function skuUsageControlHtml(item){
     if(!item)return '';
     const unused=isUnusedSku(item),key=safeKey(manualSourceKey('sku',item));
-    return `<div class="sku-usage-control"><span class="sku-usage-label ${unused?'is-unused':''}">${unused?'미사용':'사용 중'}</span><button type="button" class="text-action" ${skuUsageSavePending?'disabled':''} onclick="setSkuUnused(decodeURIComponent('${key}'),${!unused})">${unused?'사용 중으로 변경':'미사용 지정'}</button></div>`;
+    return `<div class="sku-usage-control"><label class="sku-usage-select"><input type="checkbox" data-usage-key="${key}" aria-label="${esc(val(item,C.skuCode))} 사용 상태 일괄 변경 선택" ${skuUsageSelection?.has(manualSourceKey('sku',item))?'checked':''} ${skuUsageSavePending?'disabled':''} onchange="toggleSkuUsageSelection(decodeURIComponent(this.dataset.usageKey),this.checked)"><span class="sku-usage-label ${unused?'is-unused':''}">${unused?'미사용':'사용 중'}</span></label><button type="button" class="text-action" ${skuUsageSavePending?'disabled':''} onclick="setSkuUnused(decodeURIComponent('${key}'),${!unused})">${unused?'사용 중으로 변경':'미사용 지정'}</button></div>`;
 }
 async function setSkuUnused(key,unused){
+    return setSkuUnusedMany([key],unused);
+}
+async function setSelectedSkusUnused(unused){
+    return setSkuUnusedMany([...skuUsageSelection],unused,true);
+}
+async function setSkuUnusedMany(keys,unused,bulk=false){
     if(skuUsageSavePending||manualSavePending){toast('저장 중입니다. 잠시 후 변경해주세요.');return;}
-    const item=manualSourceByKey('sku',key);if(!item)return;
-    if(isUnusedSku(item)===unused)return;
-    const previous=reviewPreferences[key];
+    const valid=[...new Set(keys)].filter(key=>!!manualSourceByKey('sku',key));
+    const changed=valid.filter(key=>isUnusedSku(manualSourceByKey('sku',key))!==unused);
+    if(!changed.length){toast('이미 모두 '+(unused?'미사용':'사용 중')+' 상태입니다.');return;}
+    const previous=new Map(changed.map(key=>[key,reviewPreferences[key]]));
     skuUsageSavePending=true;manualSavePending=true;
-    reviewPreferences[key]={...previous,unused};
+    for(const key of changed)reviewPreferences[key]={...previous.get(key),unused};
     renderAll();
     try{
         await saveLocalData();
-        toast(unused?'미사용 SKU로 저장했습니다.':'사용 중인 SKU로 저장했습니다.');
+        if(bulk)for(const key of valid)skuUsageSelection.delete(key);
+        toast(changed.length.toLocaleString()+'개 SKU를 '+(unused?'미사용':'사용 중')+'으로 저장했습니다.');
     }catch(error){
-        if(previous===undefined)delete reviewPreferences[key];else reviewPreferences[key]=previous;
+        for(const [key,value] of previous){if(value===undefined)delete reviewPreferences[key];else reviewPreferences[key]=value;}
         toast('사용 상태 저장 실패 · 이전 상태로 복구했습니다. '+cloudError(error));
     }finally{
         skuUsageSavePending=false;manualSavePending=false;renderAll();
@@ -4282,7 +4327,19 @@ filterRows=function(type,rows){
     });
 };
 
-function setupSkuUsage(){renderFilters();}
+const renderBeforeSkuUsageSelection=renderAll;
+renderAll=function(){
+    // Drop hidden selections when switching search, filters or tabs. Keep other pages selected.
+    if(!skuUsageSavePending){
+        const listed=new Set(skuUsageListedKeys());
+        for(const key of skuUsageSelection)if(!listed.has(key))skuUsageSelection.delete(key);
+    }
+    renderBeforeSkuUsageSelection();syncSkuUsageSelection();
+};
+function setupSkuUsage(){
+    document.querySelector('.table-shell').insertAdjacentHTML('beforebegin',`<div id="skuUsageBulkBar" class="sku-usage-bulk" role="group" aria-label="SKU 사용 상태 일괄 변경"><strong id="skuUsageSelectionCount" role="status" aria-live="polite">0개 선택</strong><button type="button" class="ui-btn" onclick="selectSkuUsageRows('page')">현재 페이지 선택</button><button type="button" class="ui-btn" onclick="selectSkuUsageRows('all')">검색·필터 전체 선택</button><button type="button" class="ui-btn" data-needs-selection="true" onclick="selectSkuUsageRows('clear')">선택 해제</button><div class="sku-usage-bulk-actions"><button type="button" class="ui-btn primary" data-needs-selection="true" onclick="setSelectedSkusUnused(true)">선택 SKU 미사용 지정</button><button type="button" class="ui-btn" data-needs-selection="true" onclick="setSelectedSkusUnused(false)">사용 중으로 변경</button></div></div>`);
+    renderFilters();syncSkuUsageSelection();
+}
 setupSkuUsage();
 
 renderAll();
