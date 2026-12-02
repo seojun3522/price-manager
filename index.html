@@ -187,6 +187,14 @@
 .candidate-body .product-page-link{margin-top:0}
 .candidate-body .candidate-owner{font-size:11px;line-height:1.5}
 @media(min-width:1000px){#manualDialog[data-channel] .candidate-layout.has-image{grid-template-columns:132px minmax(0,1fr);gap:18px}#manualDialog[data-channel] .candidate-image{width:132px;height:132px}#manualDialog[data-channel] .candidate-card{padding:13px 15px}#manualDialog[data-channel] .candidate-heading strong{font-size:14px}}
+.sku-usage-control{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin-top:8px;font-size:12px}
+.sku-usage-label{color:#47615a;font-weight:600}
+.sku-usage-label.is-unused{color:#535d69;background:#e5e9ed;padding:3px 7px;border-radius:4px}
+.sku-usage-control button{min-height:28px;text-decoration:underline;text-underline-offset:3px}
+.sku-usage-control button:disabled{opacity:.55;cursor:wait}
+.sku-usage-filter{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:#425b68;white-space:nowrap}
+.sku-usage-filter select{padding:6px 28px 6px 9px;border:1px solid #b8c9d1;border-radius:6px;background:#fff;color:#183e50;font:inherit;min-height:34px}
+.sku-usage-filter select:focus-visible,.sku-usage-control button:focus-visible{outline:2px solid #176b59;outline-offset:3px}
 
 </style>
 <script>/*!
@@ -1974,7 +1982,7 @@ function renderMatched() {
         emptyMessage: 'SKU 데이터가 없습니다.',
         rowHtml: row => '<tr class="hover:bg-gray-50 search-row">' +
         '<td class="p-3 font-mono text-indigo-600 font-medium">' + esc(row.skuCode) + '</td>' +
-        '<td class="p-3 font-medium">' + esc(row.skuName) + '</td>' +
+        '<td class="p-3 font-medium">' + esc(row.skuName) + skuUsageControlHtml(row.skuItem) + '</td>' +
         '<td class="p-3 text-right font-semibold text-red-600">' + inlineCostHtml(row.skuItem) + '</td>' +
         '<td class="p-3 text-right font-semibold text-blue-600">' + won(row.storePrice) + '</td>' +
         '<td class="p-3 font-mono text-gray-500">' + esc(row.storeId || '-') + '</td>' +
@@ -2634,7 +2642,7 @@ integratedSummaryRowHtml=function(group){
     const excluded=(!group.hasStore&&p.noStore)||(!group.hasCoupang&&p.noCoupang);
     const actions=`<div class="product-row-actions">${status}${excluded?'<span class="status-pill neutral">미판매 채널 제외</span>':''}<button class="text-action" onclick="openDetail(decodeURIComponent('${safeKey(group.key)}'))">상세 · 수정</button></div>`;
     const cost=`<div class="product-cost"><span>매입원가</span><strong>${inlineCostHtml(group.skuItem)}</strong></div>${costHistoryHtml(group.skuItem)}`;
-    return `<tr class="hover:bg-gray-50"><td><div class="sku-identity-card"><div class="product-title">${esc(group.skuName||'상품명 없음')}</div><div class="product-code">${esc(group.skuCode||'SKU 없음')}</div>${cost}${actions}</div></td><td></td><td>${channelRegistrationCell(group,'store',p.noStore)}</td><td>${channelRegistrationCell(group,'coupang',p.noCoupang)}</td><td></td><td></td></tr>`;
+    return `<tr class="hover:bg-gray-50"><td><div class="sku-identity-card"><div class="product-title">${esc(group.skuName||'상품명 없음')}</div><div class="product-code">${esc(group.skuCode||'SKU 없음')}</div>${skuUsageControlHtml(group.skuItem)}${cost}${actions}</div></td><td></td><td>${channelRegistrationCell(group,'store',p.noStore)}</td><td>${channelRegistrationCell(group,'coupang',p.noCoupang)}</td><td></td><td></td></tr>`;
 };
 const legacyRenderIntegrated=renderIntegrated;
 renderIntegrated=function(){
@@ -4154,7 +4162,7 @@ function currentTableExportRows(type=activeTab){
     const output=[],seenAdditional=new Set();
     for(const row of rows){
         if(type==='sku'){
-            output.push({'DB코드':String(val(row,C.skuDb)||''),'SKU 코드':String(val(row,C.skuCode)||''),'상품명':val(row,C.skuName),'바코드':String(val(row,C.skuBarcode)||''),'매입원가':num(row,C.skuCost),'공급가':num(row,C.skuSupply)});
+            output.push({'DB코드':String(val(row,C.skuDb)||''),'SKU 코드':String(val(row,C.skuCode)||''),'상품명':val(row,C.skuName),'사용 상태':isUnusedSku(row)?'미사용':'사용 중','바코드':String(val(row,C.skuBarcode)||''),'매입원가':num(row,C.skuCost),'공급가':num(row,C.skuSupply)});
         }else if(type==='store'||type==='coupang'){
             output.push(exportListingFields(row,type,null));
             if(type==='store'){
@@ -4172,7 +4180,7 @@ function currentTableExportRows(type=activeTab){
             const coupangs=uniqueAdditionalRegistrations(row.coupangItems||(row.coupangItem?[row.coupangItem]:[]));
             const notes=type==='matched'?'':row.orphan?'SKU 연결 없음':issuesFor(row).map(issue=>issue.text).join(' · ')||'확인 완료';
             for(let index=0;index<Math.max(1,stores.length,coupangs.length);index++){
-                output.push({'SKU 코드':String(sku?val(sku,C.skuCode):row.skuCode||''),'상품명':sku?val(sku,C.skuName):row.skuName||'','매입원가':sku?num(sku,C.skuCost):'','SKU 바코드':String(sku?val(sku,C.skuBarcode)||'':''),
+                output.push({'SKU 코드':String(sku?val(sku,C.skuCode):row.skuCode||''),'상품명':sku?val(sku,C.skuName):row.skuName||'','사용 상태':sku?(isUnusedSku(sku)?'미사용':'사용 중'):'','매입원가':sku?num(sku,C.skuCost):'','SKU 바코드':String(sku?val(sku,C.skuBarcode)||'':''),
                     ...exportListingFields(stores[index],'store',sku),...exportListingFields(coupangs[index],'coupang',sku),'확인사항':notes});
             }
         }
@@ -4221,6 +4229,60 @@ function exportCurrentTableExcel(){
     XLSX.writeFile(workbook,'현재목록_'+label+'_'+today()+'.xlsx',{bookType:'xlsx'});
     toast('현재 검색·필터의 전체 목록 '+result.count.toLocaleString()+'개를 엑셀 '+result.rows.length.toLocaleString()+'행으로 다운로드했습니다.');
 }
+
+// Usage is a manual SKU preference; imports and channel links remain intact.
+let skuUsageFilter='all';
+var skuUsageSavePending=false;
+function isUnusedSku(item){
+    return !!item&&reviewPreferences[manualSourceKey('sku',item)]?.unused===true;
+}
+function skuUsageControlHtml(item){
+    if(!item)return '';
+    const unused=isUnusedSku(item),key=safeKey(manualSourceKey('sku',item));
+    return `<div class="sku-usage-control"><span class="sku-usage-label ${unused?'is-unused':''}">${unused?'미사용':'사용 중'}</span><button type="button" class="text-action" ${skuUsageSavePending?'disabled':''} onclick="setSkuUnused(decodeURIComponent('${key}'),${!unused})">${unused?'사용 중으로 변경':'미사용 지정'}</button></div>`;
+}
+async function setSkuUnused(key,unused){
+    if(skuUsageSavePending||manualSavePending){toast('저장 중입니다. 잠시 후 변경해주세요.');return;}
+    const item=manualSourceByKey('sku',key);if(!item)return;
+    if(isUnusedSku(item)===unused)return;
+    const previous=reviewPreferences[key];
+    skuUsageSavePending=true;manualSavePending=true;
+    reviewPreferences[key]={...previous,unused};
+    renderAll();
+    try{
+        await saveLocalData();
+        toast(unused?'미사용 SKU로 저장했습니다.':'사용 중인 SKU로 저장했습니다.');
+    }catch(error){
+        if(previous===undefined)delete reviewPreferences[key];else reviewPreferences[key]=previous;
+        toast('사용 상태 저장 실패 · 이전 상태로 복구했습니다. '+cloudError(error));
+    }finally{
+        skuUsageSavePending=false;manualSavePending=false;renderAll();
+    }
+}
+function setSkuUsageFilter(value){
+    if(!['all','active','unused'].includes(value))return;
+    skuUsageFilter=value;
+    for(const type of ['integrated','unmatched','matched','sku'])currentPage[type]=1;
+    renderFilters();renderAll();
+}
+const renderFiltersBeforeUsage=renderFilters;
+renderFilters=function(){
+    renderFiltersBeforeUsage();
+    if(!['integrated','unmatched','matched','sku'].includes(activeTab))return;
+    byId('issueFilters').insertAdjacentHTML('beforeend',`<label class="sku-usage-filter">SKU 사용 상태 <select aria-label="SKU 사용 상태" onchange="setSkuUsageFilter(this.value)">${[['all','전체'],['active','사용 중'],['unused','미사용']].map(([value,label])=>`<option value="${value}" ${skuUsageFilter===value?'selected':''}>${label}</option>`).join('')}</select></label>`);
+};
+const filterRowsBeforeUsage=filterRows;
+filterRows=function(type,rows){
+    const result=filterRowsBeforeUsage(type,rows);
+    if(skuUsageFilter==='all'||!['integrated','unmatched','matched','sku'].includes(type))return result;
+    return result.filter(row=>{
+        const item=type==='sku'?row:row.skuItem;
+        return !!item&&(skuUsageFilter==='unused'?isUnusedSku(item):!isUnusedSku(item));
+    });
+};
+
+function setupSkuUsage(){renderFilters();}
+setupSkuUsage();
 
 renderAll();
 updateSummary();
